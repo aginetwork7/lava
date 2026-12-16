@@ -2,6 +2,7 @@ package grpcs
 
 import (
 	"github.com/pubgo/funk/version"
+	"github.com/pubgo/lava/internal/middlewares/middleware_accesslog"
 	"github.com/pubgo/lava/pkg/grpc_builder"
 )
 
@@ -26,6 +27,9 @@ type Config struct {
 	HttpPort     *int  `yaml:"http_port"`
 
 	WsReadLimit *int `yaml:"ws_read_limit"`
+
+	// AccessLog configures redaction of the built-in access log.
+	AccessLog *middleware_accesslog.Config `yaml:"access_log"`
 }
 
 func defaultCfg() *Config {

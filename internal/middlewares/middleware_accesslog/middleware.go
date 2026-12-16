@@ -22,15 +22,23 @@ import (
 const Name = "accesslog"
 
 func New(logger log.Logger) *LogMiddleware {
+	return NewWithConfig(logger, nil)
+}
+
+// NewWithConfig creates the access log middleware with redaction settings.
+// It panics if a redact_uri_patterns entry is not a valid regular expression.
+func NewWithConfig(logger log.Logger, cfg *Config) *LogMiddleware {
 	return &LogMiddleware{
-		logger: logger.WithName(Name),
+		logger:   logger.WithName(Name),
+		redactor: newRedactor(cfg),
 	}
 }
 
 var _ lava.Middleware = (*LogMiddleware)(nil)
 
 type LogMiddleware struct {
-	logger log.Logger
+	logger   log.Logger
+	redactor *redactor
 }
 
 func (l LogMiddleware) String() string {
@@ -38,25 +46,30 @@ func (l LogMiddleware) String() string {
 }
 
 func (l LogMiddleware) Middleware(next lava.HandlerFunc) lava.HandlerFunc {
+	rd := l.redactor
+	if rd == nil {
+		rd = newRedactor(nil)
+	}
+
 	return func(ctx context.Context, req lava.Request) (rsp lava.Response, gErr error) {
 		now := time.Now()
 
 		evt := log.NewEvent()
 		referer := utils.UnsafeString(req.Header().Referer())
 		if referer != "" {
-			evt.Str("referer", referer)
+			evt.Str("referer", rd.uri(referer))
 		}
 
 		reqId := lavacontexts.GetReqID(ctx)
 		evt.Str("request_id", reqId)
 		evt.Int64("started_at", now.Unix())
-		evt.Str("service", req.Service())
+		evt.Str("service", rd.uri(req.Service()))
 		evt.Str("operation", req.Operation())
-		evt.Str("endpoint", req.Endpoint())
+		evt.Str("endpoint", rd.uri(req.Endpoint()))
 		evt.Bool("client", req.Client())
 		evt.Str("version", version.Version())
 		evt.Str("method", string(req.Header().Method()))
-		evt.Str("query", string(req.Header().RequestURI()))
+		evt.Str("query", rd.uri(string(req.Header().RequestURI())))
 
 		clientInfo := lavacontexts.GetClientInfo(ctx)
 		if clientInfo != nil {
@@ -70,10 +83,10 @@ func (l LogMiddleware) Middleware(next lava.HandlerFunc) lava.HandlerFunc {
 				logOpts := handleLogOption(req.Header().PeekAll("X-Log-Option"))
 				if logOpts["all"] {
 					evt.Any("req_body", req.Payload())
-					evt.Bytes("req_header", req.Header().Header())
+					evt.Str("req_header", rd.headers(req.Header()))
 					if rsp != nil {
 						evt.Any("rsp_body", rsp.Payload())
-						evt.Any("rsp_header", rsp.Header())
+						evt.Str("rsp_header", rd.headers(rsp.Header()))
 					}
 				}
 			}
