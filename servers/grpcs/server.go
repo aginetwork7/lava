@@ -115,7 +115,7 @@ func (s *serviceImpl) DixInject(
 	globalMiddlewares := lava.Middlewares{
 		middleware_service_info.New(),
 		middleware_metric.New(metric),
-		middleware_accesslog.New(log),
+		middleware_accesslog.NewWithConfig(log, conf.AccessLog),
 		middleware_recovery.New(),
 	}
 	globalMiddlewares = append(globalMiddlewares, dixMiddlewares...)
